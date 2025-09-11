@@ -89,18 +89,33 @@ export default function CreateDocument() {
   };
 
   const selectProduct = (index: number, productId: string) => {
-    if (!productId) return;
+    if (!productId || productId === '') {
+      // If empty value is selected, reset the item
+      const newItems = [...items];
+      newItems[index] = {
+        ...newItems[index],
+        productId: undefined,
+        productName: '',
+        description: '',
+        unitPrice: 0,
+        lineTotal: 0,
+      };
+      setItems(newItems);
+      return;
+    }
     
     const product = products?.products.find(p => p.id === parseInt(productId));
     if (product) {
       const newItems = [...items];
+      const currentQuantity = newItems[index].quantity;
+      
       newItems[index] = {
         ...newItems[index],
         productId: product.id,
         productName: product.name,
         description: product.description || '',
         unitPrice: product.price,
-        lineTotal: newItems[index].quantity * product.price,
+        lineTotal: currentQuantity * product.price,
       };
       setItems(newItems);
     }
