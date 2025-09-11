@@ -89,9 +89,10 @@ export default function CreateDocument() {
   };
 
   const selectProduct = (index: number, productId: string) => {
+    const newItems = [...items];
+    
     if (!productId || productId === '') {
       // If empty value is selected, reset the item
-      const newItems = [...items];
       newItems[index] = {
         ...newItems[index],
         productId: undefined,
@@ -100,25 +101,25 @@ export default function CreateDocument() {
         unitPrice: 0,
         lineTotal: 0,
       };
-      setItems(newItems);
-      return;
+    } else {
+      // Find the selected product
+      const product = products?.products.find(p => p.id === parseInt(productId));
+      if (product) {
+        const currentQuantity = newItems[index].quantity;
+        const newLineTotal = currentQuantity * product.price;
+        
+        newItems[index] = {
+          ...newItems[index],
+          productId: product.id,
+          productName: product.name,
+          description: product.description || '',
+          unitPrice: product.price,
+          lineTotal: newLineTotal,
+        };
+      }
     }
     
-    const product = products?.products.find(p => p.id === parseInt(productId));
-    if (product) {
-      const newItems = [...items];
-      const currentQuantity = newItems[index].quantity;
-      
-      newItems[index] = {
-        ...newItems[index],
-        productId: product.id,
-        productName: product.name,
-        description: product.description || '',
-        unitPrice: product.price,
-        lineTotal: currentQuantity * product.price,
-      };
-      setItems(newItems);
-    }
+    setItems(newItems);
   };
 
   const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
