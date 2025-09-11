@@ -8,7 +8,7 @@ export interface CreateDocumentRequest {
   issueDate: Date;
   dueDate?: Date;
   paymentTermsId?: number;
-  currencyId?: number;
+  currencyId: number;
   exchangeRate?: number;
   discountType?: DiscountType;
   discountValue?: number;
@@ -35,7 +35,7 @@ export interface CreateDocumentResponse {
     issueDate: Date;
     dueDate?: Date;
     paymentTermsId?: number;
-    currencyId?: number;
+    currencyId: number;
     exchangeRate: number;
     subtotal: number;
     discountType: DiscountType;
@@ -63,6 +63,62 @@ export const createDocument = api<CreateDocumentRequest, CreateDocumentResponse>
   async (req) => {
     if (req.items.length === 0) {
       throw APIError.invalidArgument("Document must have at least one item");
+    }
+
+    // Verify currency exists
+    const currency = await invoicingDB.queryRow`
+      SELECT id FROM currencies WHERE id = ${req.currencyId}
+    `;
+
+    if (!currency) {
+      throw APIError.notFound("Currency not found");
+    }
+
+    // Set exchange rate (default to 1 if not provided)
+    let exchangeRate = req.exchangeRate || 1;
+
+    // If no exchange rate provided and currency is not the default, try to get it
+    if (!req.exchangeRate && req.currencyId) {
+      const defaultCurrency = await invoicingDB.queryRow`
+        SELECT id FROM currencies WHERE is_default = true LIMIT 1
+      `;
+
+      if (defaultCurrency && defaultCurrency.id !== req.currencyId) {
+        try {
+          // Try to get exchange rate from default currency to document currency
+          const rateRow = await invoicingDB.queryRow`
+            SELECT rate
+            FROM exchange_rates
+            WHERE from_currency_id = ${defaultCurrency.id} 
+              AND to_currency_id = ${req.currencyId}
+              AND effective_date <= ${req.issueDate}
+            ORDER BY effective_date DESC
+            LIMIT 1
+          `;
+
+          if (rateRow) {
+            exchangeRate = rateRow.rate;
+          } else {
+            // Try reverse rate
+            const reverseRateRow = await invoicingDB.queryRow`
+              SELECT rate
+              FROM exchange_rates
+              WHERE from_currency_id = ${req.currencyId} 
+                AND to_currency_id = ${defaultCurrency.id}
+                AND effective_date <= ${req.issueDate}
+              ORDER BY effective_date DESC
+              LIMIT 1
+            `;
+
+            if (reverseRateRow) {
+              exchangeRate = 1 / reverseRateRow.rate;
+            }
+          }
+        } catch (error) {
+          // If exchange rate lookup fails, keep default of 1
+          console.warn("Could not fetch exchange rate, using 1:", error);
+        }
+      }
     }
 
     // Calculate item totals with discounts and taxes
@@ -131,7 +187,7 @@ export const createDocument = api<CreateDocumentRequest, CreateDocumentResponse>
         )
         VALUES (
           ${documentNumber}, ${req.type}, ${req.customerId}, ${req.issueDate}, ${req.dueDate || null},
-          ${req.paymentTermsId || null}, ${req.currencyId || null}, ${req.exchangeRate || 1},
+          ${req.paymentTermsId || null}, ${req.currencyId}, ${exchangeRate},
           ${subtotal}, ${discountType}, ${discountValue}, ${discountAmount}, ${taxRate}, ${taxAmount},
           ${shippingCharges}, ${adjustment}, ${total}, ${req.notes || null}, ${req.termsConditions || null},
           ${req.placeOfSupply || null}, ${req.referenceNumber || null}, ${req.poNumber || null},

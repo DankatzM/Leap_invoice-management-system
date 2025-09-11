@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
-import { ArrowLeft, Download, Building2, Calendar, Hash, User } from 'lucide-react';
+import { ArrowLeft, Download, Building2, Calendar, Hash, User, DollarSign } from 'lucide-react';
 import backend from '~backend/client';
 import type { DocumentStatus } from '~backend/invoicing/types';
 
@@ -67,10 +67,12 @@ export default function DocumentView() {
   }
 
   const { document } = documentData;
+  const currencySymbol = document.currency?.symbol || '$';
 
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'paid': return 'bg-green-500/20 text-green-400 border-green-500/30';
+      case 'partially_paid': return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30';
       case 'sent': return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
       case 'overdue': return 'bg-red-500/20 text-red-400 border-red-500/30';
       case 'cancelled': return 'bg-gray-500/20 text-gray-400 border-gray-500/30';
@@ -104,20 +106,26 @@ export default function DocumentView() {
                   {document.type.replace('_', ' ')}
                 </Badge>
                 <Badge className={`${getStatusColor(document.status)} border`}>
-                  {document.status}
+                  {document.status.replace('_', ' ')}
                 </Badge>
+                {document.currency && (
+                  <Badge variant="outline" className="border-slate-600 text-slate-300">
+                    {document.currency.code}
+                  </Badge>
+                )}
               </div>
             </div>
           </div>
           
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-2">
             <Select value={document.status} onValueChange={handleStatusChange}>
-              <SelectTrigger className="w-full sm:w-32 bg-slate-700/50 border-slate-600 text-white">
+              <SelectTrigger className="w-full sm:w-40 bg-slate-700/50 border-slate-600 text-white">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-slate-800 border-slate-700">
                 <SelectItem value="draft">Draft</SelectItem>
                 <SelectItem value="sent">Sent</SelectItem>
+                <SelectItem value="partially_paid">Partially Paid</SelectItem>
                 <SelectItem value="paid">Paid</SelectItem>
                 <SelectItem value="overdue">Overdue</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>
@@ -173,9 +181,21 @@ export default function DocumentView() {
                   <div className="flex justify-between">
                     <span className="font-medium text-gray-600">Status:</span>
                     <span className="px-3 py-1 rounded-full text-sm bg-blue-100 text-blue-800 capitalize">
-                      {document.status}
+                      {document.status.replace('_', ' ')}
                     </span>
                   </div>
+                  {document.currency && (
+                    <div className="flex justify-between">
+                      <span className="font-medium text-gray-600">Currency:</span>
+                      <span className="text-gray-800">{document.currency.code} - {document.currency.name}</span>
+                    </div>
+                  )}
+                  {document.exchangeRate !== 1 && (
+                    <div className="flex justify-between">
+                      <span className="font-medium text-gray-600">Exchange Rate:</span>
+                      <span className="text-gray-800">{document.exchangeRate.toFixed(6)}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -233,8 +253,8 @@ export default function DocumentView() {
                         </div>
                       </td>
                       <td className="text-center py-4 px-4 text-gray-800">{item.quantity}</td>
-                      <td className="text-right py-4 px-4 text-gray-800">${item.unitPrice.toFixed(2)}</td>
-                      <td className="text-right py-4 px-4 font-medium text-gray-800">${item.lineTotal.toFixed(2)}</td>
+                      <td className="text-right py-4 px-4 text-gray-800">{currencySymbol}{item.unitPrice.toFixed(2)}</td>
+                      <td className="text-right py-4 px-4 font-medium text-gray-800">{currencySymbol}{item.lineTotal.toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -249,17 +269,22 @@ export default function DocumentView() {
                 <div className="bg-gray-50 rounded-lg p-6 space-y-3">
                   <div className="flex justify-between text-gray-600">
                     <span>Subtotal:</span>
-                    <span>${document.subtotal.toFixed(2)}</span>
+                    <span>{currencySymbol}{document.subtotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-gray-600">
                     <span>Tax ({document.taxRate}%):</span>
-                    <span>${document.taxAmount.toFixed(2)}</span>
+                    <span>{currencySymbol}{document.taxAmount.toFixed(2)}</span>
                   </div>
                   <div className="border-t border-gray-300 pt-3">
                     <div className="flex justify-between text-xl font-bold text-gray-800">
                       <span>Total:</span>
-                      <span>${document.total.toFixed(2)}</span>
+                      <span>{currencySymbol}{document.total.toFixed(2)}</span>
                     </div>
+                    {document.currency && (
+                      <p className="text-sm text-gray-600 mt-1">
+                        Amount in {document.currency.name} ({document.currency.code})
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

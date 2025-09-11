@@ -1,5 +1,5 @@
 export type DocumentType = "invoice" | "quotation" | "delivery_note" | "receipt";
-export type DocumentStatus = "draft" | "sent" | "paid" | "overdue" | "cancelled";
+export type DocumentStatus = "draft" | "sent" | "paid" | "partially_paid" | "overdue" | "cancelled";
 export type CustomerType = "individual" | "business";
 export type DiscountType = "none" | "percentage" | "fixed";
 export type PaymentMethod = "cash" | "bank_transfer" | "check" | "credit_card" | "paypal" | "stripe" | "razorpay";
@@ -71,6 +71,7 @@ export interface Document {
   dueDate?: Date;
   paymentTermsId?: number;
   currencyId?: number;
+  currency?: Currency;
   exchangeRate: number;
   subtotal: number;
   discountType: DiscountType;
@@ -110,6 +111,15 @@ export interface Currency {
   createdAt: Date;
 }
 
+export interface ExchangeRate {
+  id: number;
+  fromCurrencyId: number;
+  toCurrencyId: number;
+  rate: number;
+  effectiveDate: Date;
+  createdAt: Date;
+}
+
 export interface TaxRate {
   id: number;
   name: string;
@@ -144,6 +154,8 @@ export interface Payment {
   documentId: number;
   paymentDate: Date;
   amount: number;
+  currencyId?: number;
+  exchangeRate?: number;
   paymentMethod: PaymentMethod;
   referenceNumber?: string;
   notes?: string;

@@ -9,7 +9,11 @@ export interface ListPaymentsRequest {
 }
 
 export interface ListPaymentsResponse {
-  payments: (Payment & { documentNumber?: string; customerName?: string })[];
+  payments: (Payment & { 
+    documentNumber?: string; 
+    customerName?: string;
+    currency?: { code: string; symbol: string };
+  })[];
 }
 
 // Retrieves payments with optional filtering by document.
@@ -31,12 +35,14 @@ export const listPayments = api<ListPaymentsRequest, ListPaymentsResponse>(
     params.push(limit);
 
     const query = `
-      SELECT p.id, p.document_id, p.payment_date, p.amount, p.payment_method, 
-             p.reference_number, p.notes, p.created_at,
-             d.document_number, c.name as customer_name
+      SELECT p.id, p.document_id, p.payment_date, p.amount, p.currency_id, p.exchange_rate,
+             p.payment_method, p.reference_number, p.notes, p.created_at,
+             d.document_number, c.name as customer_name,
+             cur.code as currency_code, cur.symbol as currency_symbol
       FROM payments p
       JOIN documents d ON p.document_id = d.id
       JOIN customers c ON d.customer_id = c.id
+      LEFT JOIN currencies cur ON p.currency_id = cur.id
       ${whereClause}
     `;
 
@@ -47,12 +53,18 @@ export const listPayments = api<ListPaymentsRequest, ListPaymentsResponse>(
       documentId: row.document_id,
       paymentDate: row.payment_date,
       amount: row.amount,
+      currencyId: row.currency_id,
+      exchangeRate: row.exchange_rate,
       paymentMethod: row.payment_method,
       referenceNumber: row.reference_number,
       notes: row.notes,
       createdAt: row.created_at,
       documentNumber: row.document_number,
       customerName: row.customer_name,
+      currency: row.currency_code ? {
+        code: row.currency_code,
+        symbol: row.currency_symbol,
+      } : undefined,
     }));
 
     return { payments };

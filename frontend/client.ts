@@ -84,15 +84,18 @@ export interface ClientOptions {
  */
 import { createCustomer as api_invoicing_create_customer_createCustomer } from "~backend/invoicing/create_customer";
 import { createDocument as api_invoicing_create_document_createDocument } from "~backend/invoicing/create_document";
+import { createExchangeRate as api_invoicing_create_exchange_rate_createExchangeRate } from "~backend/invoicing/create_exchange_rate";
 import { createExpense as api_invoicing_create_expense_createExpense } from "~backend/invoicing/create_expense";
 import { createPayment as api_invoicing_create_payment_createPayment } from "~backend/invoicing/create_payment";
 import { createProduct as api_invoicing_create_product_createProduct } from "~backend/invoicing/create_product";
 import { getBusinessInfo as api_invoicing_get_business_info_getBusinessInfo } from "~backend/invoicing/get_business_info";
 import { getDashboardStats as api_invoicing_get_dashboard_stats_getDashboardStats } from "~backend/invoicing/get_dashboard_stats";
 import { getDocument as api_invoicing_get_document_getDocument } from "~backend/invoicing/get_document";
+import { getExchangeRate as api_invoicing_get_exchange_rate_getExchangeRate } from "~backend/invoicing/get_exchange_rate";
 import { listCurrencies as api_invoicing_list_currencies_listCurrencies } from "~backend/invoicing/list_currencies";
 import { listCustomers as api_invoicing_list_customers_listCustomers } from "~backend/invoicing/list_customers";
 import { listDocuments as api_invoicing_list_documents_listDocuments } from "~backend/invoicing/list_documents";
+import { listExchangeRates as api_invoicing_list_exchange_rates_listExchangeRates } from "~backend/invoicing/list_exchange_rates";
 import { listExpenses as api_invoicing_list_expenses_listExpenses } from "~backend/invoicing/list_expenses";
 import { listPaymentTerms as api_invoicing_list_payment_terms_listPaymentTerms } from "~backend/invoicing/list_payment_terms";
 import { listPayments as api_invoicing_list_payments_listPayments } from "~backend/invoicing/list_payments";
@@ -110,15 +113,18 @@ export namespace invoicing {
             this.baseClient = baseClient
             this.createCustomer = this.createCustomer.bind(this)
             this.createDocument = this.createDocument.bind(this)
+            this.createExchangeRate = this.createExchangeRate.bind(this)
             this.createExpense = this.createExpense.bind(this)
             this.createPayment = this.createPayment.bind(this)
             this.createProduct = this.createProduct.bind(this)
             this.getBusinessInfo = this.getBusinessInfo.bind(this)
             this.getDashboardStats = this.getDashboardStats.bind(this)
             this.getDocument = this.getDocument.bind(this)
+            this.getExchangeRate = this.getExchangeRate.bind(this)
             this.listCurrencies = this.listCurrencies.bind(this)
             this.listCustomers = this.listCustomers.bind(this)
             this.listDocuments = this.listDocuments.bind(this)
+            this.listExchangeRates = this.listExchangeRates.bind(this)
             this.listExpenses = this.listExpenses.bind(this)
             this.listPaymentTerms = this.listPaymentTerms.bind(this)
             this.listPayments = this.listPayments.bind(this)
@@ -144,6 +150,15 @@ export namespace invoicing {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/documents`, {method: "POST", body: JSON.stringify(params)})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_invoicing_create_document_createDocument>
+        }
+
+        /**
+         * Creates a new exchange rate between two currencies.
+         */
+        public async createExchangeRate(params: RequestType<typeof api_invoicing_create_exchange_rate_createExchangeRate>): Promise<ResponseType<typeof api_invoicing_create_exchange_rate_createExchangeRate>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/exchange-rates`, {method: "POST", body: JSON.stringify(params)})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_invoicing_create_exchange_rate_createExchangeRate>
         }
 
         /**
@@ -201,6 +216,20 @@ export namespace invoicing {
         }
 
         /**
+         * Retrieves the exchange rate between two currencies for a specific date.
+         */
+        public async getExchangeRate(params: RequestType<typeof api_invoicing_get_exchange_rate_getExchangeRate>): Promise<ResponseType<typeof api_invoicing_get_exchange_rate_getExchangeRate>> {
+            // Convert our params into the objects we need for the request
+            const query = makeRecord<string, string | string[]>({
+                date: params.date === undefined ? undefined : params.date.toISOString(),
+            })
+
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/exchange-rates/${encodeURIComponent(params.fromCurrencyId)}/${encodeURIComponent(params.toCurrencyId)}`, {query, method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_invoicing_get_exchange_rate_getExchangeRate>
+        }
+
+        /**
          * Retrieves all currencies, ordered by name.
          */
         public async listCurrencies(): Promise<ResponseType<typeof api_invoicing_list_currencies_listCurrencies>> {
@@ -232,6 +261,15 @@ export namespace invoicing {
             // Now make the actual call to the API
             const resp = await this.baseClient.callTypedAPI(`/documents`, {query, method: "GET", body: undefined})
             return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_invoicing_list_documents_listDocuments>
+        }
+
+        /**
+         * Retrieves all exchange rates with currency details.
+         */
+        public async listExchangeRates(): Promise<ResponseType<typeof api_invoicing_list_exchange_rates_listExchangeRates>> {
+            // Now make the actual call to the API
+            const resp = await this.baseClient.callTypedAPI(`/exchange-rates`, {method: "GET", body: undefined})
+            return JSON.parse(await resp.text(), dateReviver) as ResponseType<typeof api_invoicing_list_exchange_rates_listExchangeRates>
         }
 
         /**

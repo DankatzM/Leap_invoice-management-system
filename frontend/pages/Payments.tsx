@@ -8,13 +8,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/use-toast';
-import { Plus, CreditCard, Calendar, DollarSign, FileText, User } from 'lucide-react';
+import { Plus, CreditCard, Calendar, DollarSign, FileText, User, RefreshCw } from 'lucide-react';
 import backend from '~backend/client';
 import type { PaymentMethod } from '~backend/invoicing/types';
 
 export default function Payments() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedDocumentId, setSelectedDocumentId] = useState<string>('');
+  const [selectedCurrencyId, setSelectedCurrencyId] = useState<string>('');
+  const [exchangeRate, setExchangeRate] = useState<string>('1');
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -28,6 +30,11 @@ export default function Payments() {
     queryFn: () => backend.invoicing.listDocuments({ limit: 100 }),
   });
 
+  const { data: currencies } = useQuery({
+    queryKey: ['currencies'],
+    queryFn: () => backend.invoicing.listCurrencies(),
+  });
+
   const createPaymentMutation = useMutation({
     mutationFn: backend.invoicing.createPayment,
     onSuccess: () => {
@@ -35,6 +42,9 @@ export default function Payments() {
       queryClient.invalidateQueries({ queryKey: ['documents'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
       setIsDialogOpen(false);
+      setSelectedDocumentId('');
+      setSelectedCurrencyId('');
+      setExchangeRate('1');
       toast({
         title: 'Success',
         description: 'Payment recorded successfully',
@@ -50,23 +60,98 @@ export default function Payments() {
     },
   });
 
+  const fetchExchangeRateMutation = useMutation({
+    mutationFn: ({ fromCurrencyId, toCurrencyId }: { fromCurrencyId: number; toCurrencyId: number }) =>
+      backend.invoicing.getExchangeRate({ fromCurrencyId, toCurrencyId, date: new Date() }),
+    onSuccess: (response) => {
+      setExchangeRate(response.rate.toString());
+      toast({
+        title: 'Success',
+        description: 'Exchange rate updated',
+      });
+    },
+    onError: (error) => {
+      console.error('Failed to fetch exchange rate:', error);
+      toast({
+        title: 'Warning',
+        description: 'Could not fetch exchange rate, please enter manually',
+        variant: 'destructive',
+      });
+    },
+  });
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     
-    createPaymentMutation.mutate({
+    const paymentData: any = {
       documentId: parseInt(formData.get('documentId') as string),
       paymentDate: new Date(formData.get('paymentDate') as string),
       amount: parseFloat(formData.get('amount') as string),
       paymentMethod: formData.get('paymentMethod') as PaymentMethod,
       referenceNumber: formData.get('referenceNumber') as string || undefined,
       notes: formData.get('notes') as string || undefined,
+    };
+
+    if (selectedCurrencyId) {
+      paymentData.currencyId = parseInt(selectedCurrencyId);
+      paymentData.exchangeRate = parseFloat(exchangeRate);
+    }
+    
+    createPaymentMutation.mutate(paymentData);
+  };
+
+  const handleDocumentChange = (documentId: string) => {
+    setSelectedDocumentId(documentId);
+    // Reset currency and exchange rate when document changes
+    setSelectedCurrencyId('');
+    setExchangeRate('1');
+  };
+
+  const handleCurrencyChange = (currencyId: string) => {
+    setSelectedCurrencyId(currencyId);
+    setExchangeRate('1');
+  };
+
+  const fetchExchangeRate = () => {
+    if (!selectedCurrencyId || !selectedDocumentId) {
+      toast({
+        title: 'Error',
+        description: 'Please select both document and currency',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const selectedDocument = documents?.documents.find(d => d.id === parseInt(selectedDocumentId));
+    if (!selectedDocument?.currencyId) {
+      toast({
+        title: 'Error',
+        description: 'Document currency not found',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const paymentCurrencyId = parseInt(selectedCurrencyId);
+    if (paymentCurrencyId === selectedDocument.currencyId) {
+      setExchangeRate('1');
+      return;
+    }
+
+    fetchExchangeRateMutation.mutate({
+      fromCurrencyId: paymentCurrencyId,
+      toCurrencyId: selectedDocument.currencyId,
     });
   };
 
   const unpaidDocuments = documents?.documents.filter(doc => 
     doc.status !== 'paid' && doc.status !== 'cancelled'
   ) || [];
+
+  const selectedDocument = documents?.documents.find(d => d.id === parseInt(selectedDocumentId));
+  const selectedCurrency = currencies?.currencies.find(c => c.id === parseInt(selectedCurrencyId));
+  const documentCurrency = selectedDocument?.currency;
 
   if (isLoading) {
     return (
@@ -100,14 +185,14 @@ export default function Payments() {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <Label htmlFor="documentId" className="text-slate-300">Document *</Label>
-                <Select name="documentId" value={selectedDocumentId} onValueChange={setSelectedDocumentId} required>
+                <Select name="documentId" value={selectedDocumentId} onValueChange={handleDocumentChange} required>
                   <SelectTrigger className="bg-slate-700/50 border-slate-600 text-white">
                     <SelectValue placeholder="Select document" />
                   </SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     {unpaidDocuments.map((doc) => (
                       <SelectItem key={doc.id} value={doc.id.toString()}>
-                        {doc.documentNumber} - {doc.customer?.name} (${doc.total.toFixed(2)})
+                        {doc.documentNumber} - {doc.customer?.name} ({doc.currency?.symbol || '$'}{doc.total.toFixed(2)} {doc.currency?.code || 'USD'})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -139,6 +224,66 @@ export default function Payments() {
                   />
                 </div>
               </div>
+
+              <div>
+                <Label htmlFor="currencyId" className="text-slate-300">Payment Currency</Label>
+                <Select name="currencyId" value={selectedCurrencyId} onValueChange={handleCurrencyChange}>
+                  <SelectTrigger className="bg-slate-700/50 border-slate-600 text-white">
+                    <SelectValue placeholder="Select currency (optional)" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-800 border-slate-700">
+                    <SelectItem value="">Use document currency</SelectItem>
+                    {currencies?.currencies.map((currency) => (
+                      <SelectItem key={currency.id} value={currency.id.toString()}>
+                        {currency.code} - {currency.name} ({currency.symbol})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedDocument && (
+                  <p className="text-xs text-slate-400 mt-1">
+                    Document currency: {documentCurrency?.code || 'USD'} ({documentCurrency?.symbol || '$'})
+                  </p>
+                )}
+              </div>
+
+              {selectedCurrencyId && selectedDocument && parseInt(selectedCurrencyId) !== selectedDocument.currencyId && (
+                <div>
+                  <Label htmlFor="exchangeRate" className="text-slate-300 flex items-center">
+                    <DollarSign className="mr-1 h-4 w-4" />
+                    Exchange Rate
+                  </Label>
+                  <div className="flex space-x-2">
+                    <Input
+                      id="exchangeRate"
+                      name="exchangeRate"
+                      type="number"
+                      step="0.000001"
+                      min="0"
+                      value={exchangeRate}
+                      onChange={(e) => setExchangeRate(e.target.value)}
+                      className="bg-slate-700/50 border-slate-600 text-white"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={fetchExchangeRate}
+                      disabled={fetchExchangeRateMutation.isPending}
+                      className="bg-slate-700/50 border-slate-600 text-white hover:bg-slate-700 hover:text-white"
+                    >
+                      {fetchExchangeRateMutation.isPending ? (
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    1 {selectedCurrency?.code} = {exchangeRate} {documentCurrency?.code}
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -209,6 +354,12 @@ export default function Payments() {
                           <FileText className="h-4 w-4" />
                           <span>{payment.documentNumber}</span>
                         </div>
+                        {payment.currency && (
+                          <div className="flex items-center space-x-1 text-sm bg-slate-700/50 text-slate-300 px-2 py-1 rounded-md">
+                            <DollarSign className="h-3 w-3" />
+                            <span>{payment.currency.code}</span>
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-slate-400">
                         <div className="flex items-center space-x-1">
@@ -225,6 +376,9 @@ export default function Payments() {
                         {payment.referenceNumber && (
                           <div>Ref: {payment.referenceNumber}</div>
                         )}
+                        {payment.exchangeRate && payment.exchangeRate !== 1 && (
+                          <div>Rate: {payment.exchangeRate.toFixed(4)}</div>
+                        )}
                       </div>
                       {payment.notes && (
                         <p className="text-slate-300 mt-2">{payment.notes}</p>
@@ -234,9 +388,14 @@ export default function Payments() {
                   
                   <div className="text-left lg:text-right">
                     <div className="flex items-center text-2xl font-bold text-green-400">
-                      <DollarSign className="h-6 w-6 mr-1" />
-                      {payment.amount.toFixed(2)}
+                      <span>{payment.currency?.symbol || '$'}</span>
+                      <span className="ml-1">{payment.amount.toFixed(2)}</span>
                     </div>
+                    {payment.currency && (
+                      <p className="text-sm text-slate-400">
+                        {payment.currency.code}
+                      </p>
+                    )}
                     <p className="text-sm text-slate-400">
                       {new Date(payment.createdAt).toLocaleDateString()}
                     </p>

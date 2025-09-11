@@ -28,9 +28,11 @@ export const getDocument = api<GetDocumentRequest, GetDocumentResponse>(
         c.customer_type, c.tax_number as customer_tax_number, c.gst_number as customer_gst_number,
         c.payment_terms_id as customer_payment_terms_id, c.currency_id as customer_currency_id,
         c.credit_limit, c.opening_balance, c.billing_address as customer_billing_address,
-        c.shipping_address as customer_shipping_address
+        c.shipping_address as customer_shipping_address,
+        cur.code as currency_code, cur.name as currency_name, cur.symbol as currency_symbol
       FROM documents d
       JOIN customers c ON d.customer_id = c.id
+      LEFT JOIN currencies cur ON d.currency_id = cur.id
       WHERE d.id = ${req.id}
     `;
 
@@ -76,6 +78,14 @@ export const getDocument = api<GetDocumentRequest, GetDocumentResponse>(
       dueDate: docRow.due_date,
       paymentTermsId: docRow.payment_terms_id,
       currencyId: docRow.currency_id,
+      currency: docRow.currency_code ? {
+        id: docRow.currency_id,
+        code: docRow.currency_code,
+        name: docRow.currency_name,
+        symbol: docRow.currency_symbol,
+        isDefault: false,
+        createdAt: new Date(),
+      } : undefined,
       exchangeRate: docRow.exchange_rate,
       subtotal: docRow.subtotal,
       discountType: docRow.discount_type || 'none',
