@@ -24,7 +24,7 @@ export default function CreateDocument() {
   const [taxRate, setTaxRate] = useState('0');
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState<DocumentItem[]>([
-    { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }
+    { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0, taxAmount: 0, discountType: 'none', discountValue: 0, discountAmount: 0 }
   ]);
 
   const { data: customers } = useQuery({
@@ -69,7 +69,17 @@ export default function CreateDocument() {
   };
 
   const addItem = () => {
-    setItems([...items, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]);
+    setItems([...items, { 
+      productName: '', 
+      description: '', 
+      quantity: 1, 
+      unitPrice: 0, 
+      lineTotal: 0,
+      taxAmount: 0,
+      discountType: 'none',
+      discountValue: 0,
+      discountAmount: 0
+    }]);
   };
 
   const removeItem = (index: number) => {
@@ -79,13 +89,20 @@ export default function CreateDocument() {
   };
 
   const selectProduct = (index: number, productId: string) => {
+    if (!productId) return;
+    
     const product = products?.products.find(p => p.id === parseInt(productId));
     if (product) {
-      updateItem(index, 'productId', product.id);
-      updateItem(index, 'productName', product.name);
-      updateItem(index, 'description', product.description || '');
-      updateItem(index, 'unitPrice', product.price);
-      updateItem(index, 'lineTotal', items[index].quantity * product.price);
+      const newItems = [...items];
+      newItems[index] = {
+        ...newItems[index],
+        productId: product.id,
+        productName: product.name,
+        description: product.description || '',
+        unitPrice: product.price,
+        lineTotal: newItems[index].quantity * product.price,
+      };
+      setItems(newItems);
     }
   };
 
@@ -128,6 +145,10 @@ export default function CreateDocument() {
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
+        taxAmount: item.taxAmount || 0,
+        discountType: item.discountType || 'none',
+        discountValue: item.discountValue || 0,
+        discountAmount: item.discountAmount || 0,
       })),
     });
   };
@@ -257,9 +278,10 @@ export default function CreateDocument() {
                           <SelectValue placeholder="Select product" />
                         </SelectTrigger>
                         <SelectContent className="bg-slate-800 border-slate-700">
+                          <SelectItem value="">-- Select a product --</SelectItem>
                           {products?.products.map((product) => (
                             <SelectItem key={product.id} value={product.id.toString()}>
-                              {product.name}
+                              {product.name} - ${product.price.toFixed(2)}
                             </SelectItem>
                           ))}
                         </SelectContent>
